@@ -18,7 +18,8 @@ export default function HomePage() {
                 </p>
                 <div className="page-links">
                     <Link to="/templates">Перейти до каталогу шаблонів</Link>
-                    <Link to="/editor/new">Підготувати чернетку документа</Link>
+                    <Link to="/drafts">Переглянути документи й чернетки</Link>
+                    <Link to="/drafts/new">Створити новий документ</Link>
                 </div>
             </Section>
         </>

@@ -44,8 +44,8 @@ export default function TemplateListPage({ items, selectedId, onSelect }) {
                     }
                 />
                 <p className="catalog-next-action">
-                    <Link to={`/editor/new${draftSearch}`}>
-                        Підготувати чернетку документа
+                    <Link to={`/drafts/new${draftSearch}`}>
+                        Підготувати документ за шаблоном
                     </Link>
                 </p>
             </Section>

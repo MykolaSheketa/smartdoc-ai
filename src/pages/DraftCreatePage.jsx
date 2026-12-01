@@ -1,7 +1,6 @@
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import PageHeading from '../components/ui/PageHeading.jsx';
-import EmptyState from '../components/ui/EmptyState.jsx';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import useTemplateSelection from '../hooks/useTemplateSelection.js';
+import useDocuments from '../hooks/useDocuments.js';
 import DocumentDraftPage from './DocumentDraftPage.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 
@@ -10,54 +9,58 @@ export default function DraftCreatePage({ items }) {
     const location = useLocation();
     const navigate = useNavigate();
     const { selectedId, clearSelection } = useTemplateSelection();
+    const { createDocument } = useDocuments();
 
-    const templateId = searchParams.get('templateId') ?? location.state?.templateId ?? null;
+    const paramTemplateId =
+        searchParams.get('templateId') ?? location.state?.templateId ?? null;
 
-    if (templateId === null) {
-        const lastSelectionSearch = selectedId
-            ? `?${new URLSearchParams({ templateId: selectedId })}`
-            : null;
-
-        return (
-            <>
-                <PageHeading title="Підготовка чернетки документа" />
-                <EmptyState title="Спочатку оберіть шаблон документа.">
-                    <p>
-                        <Link to="/templates">Відкрити каталог шаблонів</Link>
-                    </p>
-                    {lastSelectionSearch && (
-                        <p>
-                            <Link to={lastSelectionSearch}>Використати останній вибір</Link>
-                        </p>
-                    )}
-                </EmptyState>
-            </>
-        );
+    if (paramTemplateId !== null) {
+        const paramItem = items.find((entry) => entry.id === paramTemplateId);
+        if (!paramItem) {
+            return (
+                <NotFoundPage
+                    title="Шаблон для чернетки не знайдено"
+                    message="Шаблон із параметра templateId відсутній у локальному каталозі."
+                />
+            );
+        }
     }
 
-    const item = items.find((entry) => entry.id === templateId);
+    const initialTemplateId = paramTemplateId ?? selectedId ?? '';
 
-    if (!item) {
-        return (
-            <NotFoundPage
-                title="Шаблон для чернетки не знайдено"
-                message="Шаблон із параметра templateId відсутній у локальному каталозі."
-            />
-        );
+    function handleSave(input) {
+        const result = createDocument(input);
+        if (result.ok) {
+            navigate(`/drafts/${encodeURIComponent(result.record.id)}`, {
+                replace: true,
+            });
+        }
+        return result;
     }
 
     function handleCancel() {
         clearSelection();
-        navigate('/templates', { replace: true });
+        navigate('/drafts', { replace: true });
     }
 
     return (
         <DocumentDraftPage
-            key={`new-${item.id}`}
-            title="Підготовка чернетки документа"
-            item={item}
+            key={`new-${initialTemplateId || 'none'}`}
+            title="Новий документ"
+            templates={items}
+            initialDraft={{
+                templateId: initialTemplateId,
+                title: '',
+                counterparty: '',
+                requisites: '',
+                status: 'draft',
+                note: '',
+                useAiAutofill: false,
+            }}
+            onSave={handleSave}
+            submitLabel="Створити документ"
             onCancel={handleCancel}
-            cancelLabel="Скасувати чернетку й очистити вибір"
+            cancelLabel="Скасувати створення"
         />
     );
 }

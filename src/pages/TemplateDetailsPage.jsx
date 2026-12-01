@@ -23,7 +23,7 @@ export default function TemplateDetailsPage({ items }) {
     function handlePrepareDraft() {
         selectTemplate(item.id);
         const search = new URLSearchParams({ templateId: item.id });
-        navigate(`/editor/new?${search}`);
+        navigate(`/drafts/new?${search}`);
     }
 
     return (
