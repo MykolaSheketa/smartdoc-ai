@@ -1,26 +1,26 @@
 import { templates } from '../data/templates.js';
-import TemplateCard from '../components/TemplateCard.jsx';
+import Section from '../components/ui/Section.jsx';
+import TemplateCatalogSummary from '../components/templates/TemplateCatalogSummary.jsx';
+import TemplateList from '../components/templates/TemplateList.jsx';
 
 export default function HomePage() {
     return (
-        <div className="home-page">
-            <header className="hero-section">
-                <h1>SmartDoc AI</h1>
-                <p>Система безпечного автозаповнення документів за допомогою локального ШІ.</p>
-            </header>
+        <>
+            <Section id="about" title="Про застосунок">
+                <p>
+                    SmartDoc AI — система безпечного автозаповнення документів за допомогою
+                    локального ШІ без передавання персональних даних на сторонні сервіси.
+                </p>
+                <p>
+                    Перегляньте доступні шаблони документів нижче та ознайомтеся зі структурою
+                    підготовки чернетки.
+                </p>
+            </Section>
 
-            <section className="catalog-section">
-                <h2>Доступні шаблони</h2>
-                {templates.length === 0 ? (
-                    <p>Шаблони ще не додано.</p>
-                ) : (
-                    <div className="template-grid">
-                        {templates.map((item) => (
-                            <TemplateCard key={item.id} item={item} />
-                        ))}
-                    </div>
-                )}
-            </section>
-        </div>
+            <Section id="catalog" title="Каталог шаблонів">
+                <TemplateCatalogSummary total={templates.length} />
+                <TemplateList items={templates} />
+            </Section>
+        </>
     );
 }
