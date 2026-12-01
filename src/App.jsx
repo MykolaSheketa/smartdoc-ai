@@ -1,6 +1,7 @@
 import AppLayout from './components/layout/AppLayout.jsx';
-import HomePage from './pages/HomePage.jsx';
-import DocumentDraftPage from './pages/DocumentDraftPage.jsx';
+import TemplateSelectionProvider from './providers/TemplateSelectionProvider.jsx';
+import CatalogContainer from './pages/CatalogContainer.jsx';
+import DocumentDraftContainer from './pages/DocumentDraftContainer.jsx';
 import { templates } from './data/templates.js';
 
 const navigationLinks = [
@@ -10,12 +11,12 @@ const navigationLinks = [
 ];
 
 export default function App() {
-    const exampleTemplate = templates[0];
-
     return (
         <AppLayout title="SmartDoc AI" links={navigationLinks}>
-            <HomePage />
-            <DocumentDraftPage item={exampleTemplate} />
+            <TemplateSelectionProvider items={templates}>
+                <CatalogContainer items={templates} />
+                <DocumentDraftContainer />
+            </TemplateSelectionProvider>
         </AppLayout>
     );
 }

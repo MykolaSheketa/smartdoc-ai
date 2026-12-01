@@ -1,7 +1,14 @@
 import AppButton from '../ui/AppButton.jsx';
 import FormField from '../ui/FormField.jsx';
 
-export default function DocumentDraftPreview({ idPrefix, templateTitle }) {
+export default function DocumentDraftForm({
+    idPrefix,
+    templateTitle,
+    draft,
+    onRequisitesChange,
+    onUseAiAutofillChange,
+    onReset,
+}) {
     const titleId = `${idPrefix}-title`;
     const requisitesId = `${idPrefix}-requisites`;
     const noticeId = `${idPrefix}-notice`;
@@ -9,13 +16,13 @@ export default function DocumentDraftPreview({ idPrefix, templateTitle }) {
     return (
         <form
             className="draft-form"
-            aria-label="Макет форми підготовки документа"
+            aria-label="Чернетка документа"
             aria-describedby={noticeId}
             onSubmit={(event) => event.preventDefault()}
         >
             <p id={noticeId} className="draft-notice">
-                Це лише макет структури полів для підготовки документа. Введені дані ще не
-                зберігаються і не надсилаються.
+                Чернетка існує лише в пам&apos;яті до зміни шаблону, скасування вибору або
+                перезавантаження сторінки. Дані не зберігаються.
             </p>
 
             <FormField id={titleId} label="Обраний шаблон">
@@ -36,14 +43,25 @@ export default function DocumentDraftPreview({ idPrefix, templateTitle }) {
                     id={requisitesId}
                     name="requisites"
                     rows={4}
-                    defaultValue=""
+                    value={draft.requisites}
+                    onChange={(event) => onRequisitesChange(event.target.value)}
                     aria-describedby={`${requisitesId}-hint`}
                 />
             </FormField>
 
+            <label className="checkbox-field">
+                <input
+                    name="useAiAutofill"
+                    type="checkbox"
+                    checked={draft.useAiAutofill}
+                    onChange={(event) => onUseAiAutofillChange(event.target.checked)}
+                />
+                Потрібне ШІ-автозаповнення реквізитів
+            </label>
+
             <div className="form-actions">
-                <AppButton type="reset" variant="secondary">
-                    Очистити текст
+                <AppButton variant="secondary" onClick={onReset}>
+                    Очистити поля
                 </AppButton>
                 <AppButton disabled>Збереження буде доступне пізніше</AppButton>
             </div>
