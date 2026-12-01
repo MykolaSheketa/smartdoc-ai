@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DocumentsContext } from '../context/DocumentsContext.js';
 import { documentsService } from '../services/documentsService.js';
 import { errorMessage } from '../services/ServiceError.js';
@@ -141,22 +141,37 @@ export default function DocumentsProvider({ children }) {
         setNotice('');
     }, []);
 
+    const value = useMemo(
+        () => ({
+            documents,
+            status,
+            error,
+            reload,
+            isMutating,
+            createDocument,
+            updateDocument,
+            deleteDocument,
+            resetDocuments,
+            notice,
+            dismissNotice,
+        }),
+        [
+            documents,
+            status,
+            error,
+            reload,
+            isMutating,
+            createDocument,
+            updateDocument,
+            deleteDocument,
+            resetDocuments,
+            notice,
+            dismissNotice,
+        ],
+    );
+
     return (
-        <DocumentsContext.Provider
-            value={{
-                documents,
-                status,
-                error,
-                reload,
-                isMutating,
-                createDocument,
-                updateDocument,
-                deleteDocument,
-                resetDocuments,
-                notice,
-                dismissNotice,
-            }}
-        >
+        <DocumentsContext.Provider value={value}>
             {children}
         </DocumentsContext.Provider>
     );

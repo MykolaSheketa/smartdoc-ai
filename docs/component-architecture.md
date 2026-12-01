@@ -1,10 +1,10 @@
-# Компонентна архітектура SmartDoc AI (Л 1.2 – Л 3.2)
+# Компонентна архітектура SmartDoc AI (Л 1.2 – Л 4.1)
 
 ## Ієрархія відображення та маршрутів
 
 ```text
 BrowserRouter (src/main.jsx)
-  App (Routes)
+  App (Routes + React.lazy для маршрутних сторінок)
     Route (AppLayout, без path)
       a.skip-link (#main-content)
       SiteHeader
@@ -14,34 +14,35 @@ BrowserRouter (src/main.jsx)
         TemplatesProvider (асинхронний знімок каталогу шаблонів)
           TemplateSelectionProvider (область спільного вибору шаблону)
             DocumentsProvider (асинхронний знімок документів та CRUD-операції)
-              Outlet
-                / -> HomePage (PageHeading, Section, Link)
-                /templates -> TemplatesGate -> CatalogContainer -> TemplateListPage
-                  PageHeading, Section, AppButton (оновлення каталогу)
-                  TemplateCatalogSummary, TemplateFilters (URL: q, onlyAvailable=1)
-                  TemplateList -> TemplateCard -> TemplateStatusBadge
-                /templates/:templateId -> TemplatesGate -> TemplateDetailsPage
-                /drafts -> DocumentsLayout (підменю: ., new; DocumentNotice; TemplatesGate -> DocumentsGate -> Outlet)
-                  index -> DocumentsPage
-                    PageHeading, Section, AppButton (Оновити дані, Скинути до початкових даних)
-                    DocumentFilters (URL: q, status, sort)
-                    DocumentTable (isMutating блокує повторне видалення) або EmptyState
-                  new -> DraftCreatePage -> DocumentDraftPage (key/draftKey: new-...)
-                  :documentId -> DocumentDetailsPage (перегляд, редагування, асинхронне видалення)
-                  :documentId/edit -> DraftEditPage -> DocumentDraftPage (key/draftKey: edit-...)
-                /editor/new -> TemplatesGate -> DocumentsGate -> DraftCreatePage
-                * -> NotFoundPage
+              Suspense (fallback: «Завантаження сторінки…»)
+                Outlet
+                  / -> HomePage (PageHeading, Section, Link)
+                  /templates -> TemplatesGate -> CatalogContainer -> TemplateListPage
+                    PageHeading, Section, AppButton (оновлення каталогу)
+                    TemplateCatalogSummary, TemplateFilters (URL: q, onlyAvailable=1)
+                    TemplateList -> TemplateCard -> TemplateStatusBadge
+                  /templates/:templateId -> TemplatesGate -> TemplateDetailsPage
+                  /drafts -> DocumentsLayout (підменю: ., new; DocumentNotice; TemplatesGate -> DocumentsGate -> Outlet)
+                    index -> DocumentsPage
+                      PageHeading, Section, AppButton (Оновити дані, Скинути до початкових даних)
+                      DocumentFilters (URL: q, status, sort)
+                      DocumentTable (isMutating блокує повторне видалення) або EmptyState
+                    new -> DraftCreatePage -> DocumentDraftPage (key/draftKey: new-...)
+                    :documentId -> DocumentDetailsPage (перегляд, редагування, асинхронне видалення)
+                    :documentId/edit -> DraftEditPage -> DocumentDraftPage (key/draftKey: edit-...)
+                  /editor/new -> TemplatesGate -> DocumentsGate -> DraftCreatePage
+                  * -> NotFoundPage
       footer
 ```
 
-Оболонка (`AppLayout`, `SiteHeader`, `MainNav`, `footer`) залишається поза провайдерами. `TemplatesProvider` та `DocumentsProvider` зберігають отримані знімки даних над `<Outlet />`, тому навігація між маршрутами не втрачає завантажені дані, а `DocumentsGate` і `TemplatesGate` не допускають передчасного показу `NotFoundPage` до завершення читання.
+Оболонка (`AppLayout`, `SiteHeader`, `MainNav`, `footer`) залишається поза провайдерами. `TemplatesProvider` та `DocumentsProvider` зберігають отримані знімки даних над `<Outlet />`, тому навігація між маршрутами не втрачає завантажені дані, а `DocumentsGate` і `TemplatesGate` не допускають передчасного показу `NotFoundPage` до завершення читання. Сторінка деталей документа (`DocumentDetailsPage`) читає запис із спільного знімка `DocumentsProvider` для узгодженості зі списком та редактором.
 
 ## Схема сервісного шару та межі відповідальності
 
 ```text
 Сторінки та форми (DocumentsPage, DocumentDraftPage, DraftCreatePage, DraftEditPage, TemplateListPage)
   ↓
-Провайдери та хуки (DocumentsProvider, TemplatesProvider, useDocuments, useTemplates, useDeleteDocument, useDocumentRecord)
+Провайдери та хуки (DocumentsProvider, TemplatesProvider, useDocuments, useTemplates, useDeleteDocument)
   ↓
 Єдина точка вибору джерела (src/services/documentsService.js, src/services/templatesService.js)
   ├── mockDocumentService.js (затримка, одноразові відмови, ШІ-автозаповнення) → storage.js (localStorage)
@@ -54,6 +55,7 @@ BrowserRouter (src/main.jsx)
 | `DocumentsProvider` / `TemplatesProvider` | Знімок колекції, стани `loading`/`success`/`error`/`isMutating`, захист від гонок | Внутрішній формат зберігання чи парсинг JSON |
 | `documentsService` / `templatesService` | Єдина точка вибору реалізації (`mock` або `api` за `VITE_DATA_SOURCE`) | JSX, навігація, стан форми |
 | `documentContract.js` | Валідація команд запису (`toDocumentInput`) і структури відповідей (`toDocument`, `toDocumentList`, `toAutofillResult`) | React-стан, маршрутизація |
+| `selectDocuments.js` | Чиста функція фільтрації та сортування документів без мутації вхідного масиву | URL, React-стан, JSX |
 | `storage.js` | Версіоноване читання/запис у `localStorage`, безпечний парсинг JSON, чернетки форми | Бізнес-правила документів і затримки |
 | `ServiceError.js` | Уніфікований клас помилки (`code`, `status`, `errors`) та `errorMessage(error)` | Внутрішня структура компонентів |
 
@@ -73,9 +75,9 @@ BrowserRouter (src/main.jsx)
 
 ## Стани async-операцій та захист від гонок запитів
 
-- **Читання (`TemplatesGate`, `DocumentsGate`, `useDocumentRecord`):**
+- **Читання (`TemplatesGate`, `DocumentsGate`):**
   - `loading`: відображає текстовий індикатор (`role="status"`, `aria-busy="true"`), приховує таблицю/деталі та не показує передчасно `EmptyState` або `NotFoundPage`.
-  - `error`: показує зрозуміле повідомлення (`role="alert"`) та кнопку повтору **«Спробувати ще раз»** (або **«Повторити читання»**), не підміняючи помилку порожнім списком.
+  - `error`: показує зрозуміле повідомлення (`role="alert"`) та кнопку повтору **«Спробувати ще раз»**, не підміняючи помилку порожнім списком.
   - `success` (порожня колекція vs відсутність збігів): розрізняються лише після успішного завантаження даних.
 - **Запис та ШІ-автозаповнення (`DocumentsProvider`, `DocumentDraftPage`, `DocumentDraftForm`):**
   - Під час `isSubmitting` / `isAutofilling` форма блокується через `<fieldset disabled={isBusy}>` і `aria-busy={isBusy}`, а `submitting` ref та `mutationLock` ref негайно блокують повторне подання до наступного рендеру.
@@ -93,13 +95,22 @@ BrowserRouter (src/main.jsx)
 | --- | --- | --- | --- |
 | `smartdoc.documents.v1` | `1` | Збережені документи (CRUD) | За відсутності ключа або пошкодженому JSON/схемі безпечно відновлюється `src/data/documents.js`; збережений порожній масив `[]` зберігається |
 | `smartdoc.templates.v1` | `1` | Каталог шаблонів | За відсутності або пошкодження відновлюється `src/data/templates.js` |
-| `smartdoc.drafts.v1` | `1` | Незбережені чернетки форми за `draftKey` (`new-...`, `edit-...`) | За пошкодження повертається `{}` (порожня мапа чернеток); очищується після успішного збереження, скидання або скасування |
+| `smartdoc.drafts.v1` | `1` | Незбережені чернетки форми за `draftKey` (`new-...`, `edit-...`) | За пошкодження повертається `{}` (порожня мапа чернеток); очищується після успішного збереження, скидання, скасування або видалення документа |
 
 Кнопка **«Скинути до початкових даних»** на `/drafts` після підтвердження викликає `resetDocuments()`, що повертає `smartdoc.documents.v1` до початкових записів та очищує `smartdoc.drafts.v1`.
 
 ## Обробка помилок (`ServiceError`)
 
 `ServiceError` використовує коди: `VALIDATION`, `BAD_DATA`, `NOT_FOUND`, `MOCK_FAILURE`, `STORAGE_WRITE`, `CONFIG`, `NETWORK`, `HTTP`. У UI відображаються лише безпечні людиночитані повідомлення (`errorMessage(error)`), без технічних стеків чи сирого HTML.
+
+## Оптимізація рендерингу та завантаження (Л 4.1)
+
+- **Розділення коду (`React.lazy` + `Suspense`):** маршрутні сторінки завантажуються окремими JS-чанками під час переходу, зменшуючи початковий бандл, із доступним fallback-індикатором усередині `AppLayout`.
+- **Мемоізація без зайвого ускладнення:**
+  - `useDocumentFilters` та `useTemplateFilters` кешують похідні відфільтровані/відсортовані списки через `useMemo`, щоб локальні зміни UI (наприклад, помилки чи сповіщення) не запускали повторне сортування.
+  - `DocumentsProvider`, `TemplatesProvider` та `TemplateSelectionProvider` мемоізують об'єкт `value` контексту через `useMemo` та стабілізують callback-функції через `useCallback`.
+  - `DocumentTable` будує `Map` шаблонів (`templateMap`) через `useMemo` для пошуку назви шаблону за `O(1)` замість `templates.find()` у кожному рядку.
+- **Очищення коду:** вилучено невикористаний хук `useDocumentRecord.js` (деталі читаються зі спільного знімка провайдера) та очищено `DraftEditPage` від залишків чернетки в `localStorage` при видаленні документа.
 
 ## Модель запису документа (`DocumentRecord`) та правила валідації
 

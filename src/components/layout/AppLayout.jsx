@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import SiteHeader from './SiteHeader.jsx';
 import TemplatesProvider from '../../providers/TemplatesProvider.jsx';
@@ -30,7 +31,19 @@ export default function AppLayout() {
             <main id="main-content" tabIndex={-1}>
                 <TemplatesProvider>
                     <AppProviders>
-                        <Outlet />
+                        <Suspense
+                            fallback={
+                                <section
+                                    className="async-state-box"
+                                    aria-busy="true"
+                                    aria-label="Завантаження сторінки"
+                                >
+                                    <p role="status">Завантаження сторінки…</p>
+                                </section>
+                            }
+                        >
+                            <Outlet />
+                        </Suspense>
                     </AppProviders>
                 </TemplatesProvider>
             </main>

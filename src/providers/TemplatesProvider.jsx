@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TemplatesContext } from '../context/TemplatesContext.js';
 import { templatesService } from '../services/templatesService.js';
 import { errorMessage } from '../services/ServiceError.js';
@@ -46,15 +46,18 @@ export default function TemplatesProvider({ children }) {
         };
     }, [attempt]);
 
+    const value = useMemo(
+        () => ({
+            templates,
+            status,
+            error,
+            reload,
+        }),
+        [templates, status, error, reload],
+    );
+
     return (
-        <TemplatesContext.Provider
-            value={{
-                templates,
-                status,
-                error,
-                reload,
-            }}
-        >
+        <TemplatesContext.Provider value={value}>
             {children}
         </TemplatesContext.Provider>
     );

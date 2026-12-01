@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 export default function useTemplateFilters(items) {
@@ -5,13 +6,15 @@ export default function useTemplateFilters(items) {
     const query = searchParams.get('q') ?? '';
     const availableOnly = searchParams.get('onlyAvailable') === '1';
 
-    const normalizedQuery = query.trim().toLocaleLowerCase('uk');
-    const visibleItems = items.filter((item) => {
-        const matchesQuery =
-            item.title.toLocaleLowerCase('uk').includes(normalizedQuery) ||
-            item.description.toLocaleLowerCase('uk').includes(normalizedQuery);
-        return matchesQuery && (!availableOnly || item.available);
-    });
+    const visibleItems = useMemo(() => {
+        const normalizedQuery = query.trim().toLocaleLowerCase('uk');
+        return items.filter((item) => {
+            const matchesQuery =
+                item.title.toLocaleLowerCase('uk').includes(normalizedQuery) ||
+                item.description.toLocaleLowerCase('uk').includes(normalizedQuery);
+            return matchesQuery && (!availableOnly || item.available);
+        });
+    }, [items, query, availableOnly]);
 
     function setQuery(value) {
         const next = new URLSearchParams(searchParams);

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import useDocuments from '../hooks/useDocuments.js';
 import useTemplates from '../hooks/useTemplates.js';
 import useDeleteDocument from '../hooks/useDeleteDocument.js';
+import { clearDraftFromStorage } from '../services/storage.js';
 import DocumentDraftPage from './DocumentDraftPage.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 
@@ -51,19 +52,20 @@ export default function DraftEditPage() {
         return result;
     }
 
+    const draftKey = `edit-${doc.id}`;
+
     async function handleDelete() {
         if (isMutating) return;
         setDeleteError('');
         const result = await deleteWithConfirmation(doc);
         if (!pageAlive.current || activeId.current !== doc.id) return;
         if (result.ok) {
+            clearDraftFromStorage(draftKey);
             navigate('/drafts', { replace: true });
         } else if (!result.cancelled) {
             setDeleteError(result.message);
         }
     }
-
-    const draftKey = `edit-${doc.id}`;
 
     return (
         <>

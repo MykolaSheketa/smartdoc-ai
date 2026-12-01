@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import AppButton from '../ui/AppButton.jsx';
 import { getDocumentStatusLabel } from '../../domain/documentValidation.js';
@@ -17,6 +18,11 @@ export default function DocumentTable({
     onDelete,
     isMutating = false,
 }) {
+    const templateMap = useMemo(
+        () => new Map(templates.map((entry) => [entry.id, entry])),
+        [templates],
+    );
+
     return (
         <div className="table-scroll">
             <table className="documents-table">
@@ -32,9 +38,7 @@ export default function DocumentTable({
                 </thead>
                 <tbody>
                     {documents.map((doc) => {
-                        const template = templates.find(
-                            (entry) => entry.id === doc.templateId,
-                        );
+                        const template = templateMap.get(doc.templateId);
                         const path = `/drafts/${encodeURIComponent(doc.id)}`;
 
                         return (

@@ -58,7 +58,8 @@ a {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+summary:focus-visible {
   outline: 3px solid #075a94;
   outline-offset: 3px;
 }
@@ -295,6 +296,12 @@ button[aria-pressed="true"] {
   display: grid;
   gap: 1.25rem;
   align-items: start;
+}
+
+@media (min-width: 56rem) {
+  .draft-workspace {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
 }
 
 .draft-summary {

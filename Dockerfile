@@ -1,7 +1,3 @@
-FROM ubuntu:latest
-LABEL authors="mykola"
-
-ENTRYPOINT ["top", "-b"]
 FROM node:24-bookworm-slim
 WORKDIR /app
 RUN mkdir -p /app/node_modules && chown -R node:node /app

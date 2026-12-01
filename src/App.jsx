@@ -1,16 +1,18 @@
+import { lazy } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout.jsx';
 import DocumentsLayout from './components/layout/DocumentsLayout.jsx';
 import TemplatesGate from './components/templates/TemplatesGate.jsx';
 import DocumentsGate from './components/documents/DocumentsGate.jsx';
-import HomePage from './pages/HomePage.jsx';
-import CatalogContainer from './pages/CatalogContainer.jsx';
-import TemplateDetailsPage from './pages/TemplateDetailsPage.jsx';
-import DocumentsPage from './pages/DocumentsPage.jsx';
-import DraftCreatePage from './pages/DraftCreatePage.jsx';
-import DocumentDetailsPage from './pages/DocumentDetailsPage.jsx';
-import DraftEditPage from './pages/DraftEditPage.jsx';
-import NotFoundPage from './pages/NotFoundPage.jsx';
+
+const HomePage = lazy(() => import('./pages/HomePage.jsx'));
+const CatalogContainer = lazy(() => import('./pages/CatalogContainer.jsx'));
+const TemplateDetailsPage = lazy(() => import('./pages/TemplateDetailsPage.jsx'));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage.jsx'));
+const DraftCreatePage = lazy(() => import('./pages/DraftCreatePage.jsx'));
+const DocumentDetailsPage = lazy(() => import('./pages/DocumentDetailsPage.jsx'));
+const DraftEditPage = lazy(() => import('./pages/DraftEditPage.jsx'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
 export default function App() {
     return (
