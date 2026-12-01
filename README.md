@@ -1,16 +1,42 @@
-# React + Vite
+# SmartDoc AI
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Вебзастосунок інтелектуального документообігу та автозаповнення шаблонів документів.
+Поточний результат (Л 1.1): початкова сторінка з каталогом базових шаблонів документів («Договір оренди квартири», «Заява на відкриття ФОП», «Генеральна довіреність») на локальних даних.
 
-Currently, two official plugins are available:
+## Середовище
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- ОС: Windows 
+- Node.js: v24.19.0
+- npm: 11.17.0
+- Git: 2.55.0.windows.3
+- Docker / Docker Compose: Docker Desktop
 
-## React Compiler
+## Запуск
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Нативно:**
+```bash
+npm install
+npm run dev
+```
+Через Docker:
 
-## Expanding the ESLint configuration
+```bash
+docker compose build
+docker compose run --rm web npm install
+docker compose up
+```
+Адреса застосунку: http://localhost:5173
+Зупинення та видалення контейнера: 
+```bash
+docker compose down
+```
+## Збірка та перевірка
+```Bash
+npm run build
+npm run preview
+```
+Або через Docker:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```Bash
+docker compose run --rm web npm run build
+```
