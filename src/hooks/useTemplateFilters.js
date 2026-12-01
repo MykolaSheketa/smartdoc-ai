@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 export default function useTemplateFilters(items) {
-    const [query, setQuery] = useState('');
-    const [availableOnly, setAvailableOnly] = useState(false);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const query = searchParams.get('q') ?? '';
+    const availableOnly = searchParams.get('onlyAvailable') === '1';
 
     const normalizedQuery = query.trim().toLocaleLowerCase('uk');
     const visibleItems = items.filter((item) => {
@@ -12,9 +13,31 @@ export default function useTemplateFilters(items) {
         return matchesQuery && (!availableOnly || item.available);
     });
 
+    function setQuery(value) {
+        const next = new URLSearchParams(searchParams);
+        if (value === '') {
+            next.delete('q');
+        } else {
+            next.set('q', value);
+        }
+        setSearchParams(next, { replace: true });
+    }
+
+    function setAvailableOnly(value) {
+        const next = new URLSearchParams(searchParams);
+        if (value) {
+            next.set('onlyAvailable', '1');
+        } else {
+            next.delete('onlyAvailable');
+        }
+        setSearchParams(next);
+    }
+
     function resetFilters() {
-        setQuery('');
-        setAvailableOnly(false);
+        const next = new URLSearchParams(searchParams);
+        next.delete('q');
+        next.delete('onlyAvailable');
+        setSearchParams(next);
     }
 
     return {

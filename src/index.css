@@ -332,6 +332,44 @@ button[aria-pressed="true"] {
   font-size: 0.9rem;
 }
 
+.site-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #075a94;
+}
+
+.nav-link {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+}
+
+.nav-list a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+.page-links,
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.catalog-next-action {
+  margin-top: 1.25rem;
+}
+
+.template-details {
+  padding: 1.25rem;
+  border: 1px solid #c7d2dc;
+  border-radius: 0.5rem;
+  background: white;
+}
+
 .draft-clear-action {
   margin-top: 1rem;
 }

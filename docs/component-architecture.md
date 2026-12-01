@@ -1,103 +1,88 @@
-# Компонентна архітектура SmartDoc AI (Л 1.2 – Л 2.1)
+# Компонентна архітектура SmartDoc AI (Л 1.2 – Л 2.2)
 
-## Ієрархія відображення компонентів
+## Ієрархія відображення та маршрутів
 
 ```text
-App
-  AppLayout
-    a.skip-link (#main-content)
-    SiteHeader
-      MainNav
-    main#main-content
-      TemplateSelectionProvider (область спільного вибору)
-        CatalogContainer
-          HomePage
-            Section (id="about", опис застосунку)
-            Section (id="catalog", каталог шаблонів)
+BrowserRouter (src/main.jsx)
+  App (Routes)
+    Route (AppLayout, без path)
+      a.skip-link (#main-content)
+      SiteHeader
+        Link (to="/")
+        MainNav (NavLink: /, /templates, /editor/new)
+      main#main-content
+        TemplateSelectionProvider (область спільного вибору)
+          Outlet
+            / -> HomePage (PageHeading, Section, Link)
+            /templates -> CatalogContainer -> TemplateListPage
+              PageHeading, Section
               TemplateCatalogSummary
-              TemplateFilters
-                FormField (пошук)
-                AppButton (скидання фільтрів)
-              TemplateList
-                TemplateCard (для кожного шаблону з item.id)
-                  TemplateStatusBadge
-                  AppButton (розгортання опису / вибір шаблону)
-                EmptyState (якщо список порожній або немає збігів)
-        DocumentDraftContainer
-          DocumentDraftPage (key={selectedId ?? 'empty'})
-            Section (id="draft-preview", підготовка чернетки)
-              TemplateStatusBadge (якщо шаблон обрано)
-              DocumentDraftForm (керована форма чернетки)
-                FormField (для кожного поля)
-                AppButton (очищення полів / недоступне збереження)
-              DocumentDraftSummary (підсумок чернетки)
-              AppButton (скасування вибору)
-              EmptyState (якщо шаблон не обрано)
-    footer
+              TemplateFilters (значення з URL)
+              TemplateList -> TemplateCard (Link до /templates/:templateId) -> TemplateStatusBadge
+              Link до /editor/new?templateId=...
+            /templates/:templateId -> TemplateDetailsPage
+              PageHeading, TemplateStatusBadge, AppButton (selectTemplate + navigate), Link
+              або NotFoundPage (якщо templateId не знайдено)
+            /editor/new -> DraftCreatePage
+              PageHeading, EmptyState (якщо templateId не передано)
+              або NotFoundPage (якщо templateId не існує в каталозі)
+              або DocumentDraftPage (key={`new-${item.id}`})
+                PageHeading, Section
+                TemplateStatusBadge, DocumentDraftForm, DocumentDraftSummary, AppButton (onCancel)
+            * -> NotFoundPage
+      footer
 ```
 
-`CatalogContainer` та `DocumentDraftContainer` передаються в `AppLayout` усередині `TemplateSelectionProvider` через `children`. Оболонка (`AppLayout`, `SiteHeader`, `MainNav`, `footer`) залишається поза провайдером вибору і не залежить від предметної області.
+Оболонка (`AppLayout`, `SiteHeader`, `MainNav`, `footer`) залишається поза `TemplateSelectionProvider` і не залежить від предметної області. Провайдер охоплює лише робочу область `<Outlet />`, тому останній явний вибір зберігається під час клієнтських переходів між маршрутами й скидається лише при перезавантаженні документа або явному скасуванні.
+
+## Карта маршрутів і параметрів URL
+
+| Маршрут | Сторінка / Контейнер | Параметри URL | Джерело даних | Поведінка при відсутності / помилці |
+| --- | --- | --- | --- | --- |
+| `/` | `HomePage` | — | Статичний опис призначення та безпечної обробки даних | — |
+| `/templates` | `CatalogContainer` → `TemplateListPage` | Query: `q` (текст пошуку), `onlyAvailable=1` (лише доступні) | `templates` (`src/data/templates.js`) + `useTemplateFilters` (`useSearchParams`) | Порожній каталог або `EmptyState` «За цими фільтрами нічого не знайдено.» |
+| `/templates/:templateId` | `TemplateDetailsPage` | Path: `:templateId` (`useParams()`) | Пошук у `templates` за `entry.id === templateId` | Рендерить `NotFoundPage` («Шаблон не знайдено») з посиланнями на `/` та `/templates` |
+| `/editor/new` | `DraftCreatePage` → `DocumentDraftPage` | Query: `?templateId=...` (або `location.state?.templateId`) | Пошук у `templates` за `templateId` | Без `templateId`: `EmptyState` із посиланням на `/templates` (і «Використати останній вибір», якщо є `selectedId`). Невідомий `templateId`: `NotFoundPage` |
+| `*` | `NotFoundPage` | Будь-який невідомий шлях | — | Показує повідомлення 404 і посилання на `/` та `/templates` |
+
+## Відповідальність сторінок і навігаційні переходи
+
+- **`HomePage` (`/`)**: відображає призначення SmartDoc AI та принцип локальної безпечної обробки даних без передавання на сторонні сервіси; містить швидкі переходи (`Link`) до `/templates` та `/editor/new`.
+- **`TemplateListPage` (`/templates`)**: читає й оновлює фільтри в URL через `useTemplateFilters`, відображає лічильники та список карток. Натискання на заголовок картки (`Link`) відкриває `/templates/:templateId`, а кнопка вибору оновлює спільний стан `selectedId`. Посилання внизу секції веде на `/editor/new?templateId=...` (якщо шаблон обрано).
+- **`TemplateDetailsPage` (`/templates/:templateId`)**: отримує `templateId` через `useParams()`, не залежить від попереднього кліку в каталозі (працює при прямому відкритті в новій вкладці). Кнопка «Обрати й підготувати чернетку» викликає `selectTemplate(item.id)` та виконує програмний перехід `useNavigate()` на `/editor/new?templateId=${item.id}`.
+- **`DraftCreatePage` (`/editor/new`)**: зчитує `templateId` з `useSearchParams()` (або `location.state?.templateId`), перевіряє його наявність у `templates` і монтує `DocumentDraftPage` із `key={`new-${item.id}`}`. Дія скасування (`onCancel`) очищає вибір через `clearSelection()` і переходить на `/templates` з `{ replace: true }`.
+- **`NotFoundPage` (`*` та відсутні записи)**: використовується як для невідомих маршрутів, так і для відсутніх `templateId` без мовчазного перенаправлення.
+- **`MainNav`**: використовує `NavLink` із класом `nav-link active` та автоматичним `aria-current="page"`. Для `/` задано `end: true`, а для `/templates` `end` опущено, щоб пункт меню залишався активним і на `/templates/:templateId`.
 
 ## Карта стану та власники
 
 | Значення | Природа | Власник у проєкті | Споживачі | Скидання / оновлення |
 | --- | --- | --- | --- | --- |
-| `templates` | Початкові предметні дані | `src/data/templates.js`, передається з `App` | `TemplateSelectionProvider`, `CatalogContainer` → `HomePage` | Не змінюється в межах Л 2.1 |
-| `detailsOpen` | Локальний стан інтерфейсу | Конкретний екземпляр `TemplateCard` | Кнопка та блок опису цієї самої картки | Перемикається кнопкою; скидається при демонтуванні картки фільтром |
-| `query`, `availableOnly` | Стан інтерфейсу каталогу | `HomePage` через власний хук `useTemplateFilters` | `TemplateFilters` (значення) та `HomePage` (обчислення `visibleItems`) | Очищується кнопкою «Скинути фільтри» без скидання `selectedId` |
-| `selectedId` | Спільний стан вибору | `TemplateSelectionProvider` (`TemplateSelectionContext`) | `CatalogContainer` (`HomePage` → `TemplateList` → `TemplateCard`) і `DocumentDraftContainer` (`DocumentDraftPage`) | `selectTemplate(id)` або `clearSelection()` (`null`) |
-| `draft` (`{ requisites, useAiAutofill }`) | Незбережена чернетка документа | Поточний екземпляр `DocumentDraftPage` | `DocumentDraftForm` і `DocumentDraftSummary` | Кнопка «Очистити поля» (`createEmptyDraft()`), зміна `key` при зміні/скасуванні вибору або перезавантаження |
-| `visibleItems` | Похідний список | Обчислюється під час рендеру в `useTemplateFilters` | `TemplateList` і лічильник видимих шаблонів | Окремий `useState` не створюється |
-| `selectedTemplate` | Похідний запис | Обчислюється під час рендеру в `TemplateSelectionProvider` (`items.find`) | `DocumentDraftContainer` → `DocumentDraftPage` | Окремий `useState` не створюється |
-| Кількість результатів, текст підсумку | Похідне подання | Обчислюються в `HomePage` та `DocumentDraftSummary` | JSX-розмітка | Окремий `useState` не створюється |
-
-## Область провайдера Context API
-
-- **Контекст:** `src/context/TemplateSelectionContext.js` (`createContext(null)`). Значення `null` означає відсутність провайдера в дереві, а не «шаблон не вибрано».
-- **Провайдер:** `src/providers/TemplateSelectionProvider.jsx` зберігає `selectedId`, обчислює `selectedTemplate` у повному каталозі `items` (тому приховування картки фільтром не скасовує вибір) і надає дії `selectTemplate(id)` (із перевіркою `items.some`) та `clearSelection()`.
-- **Хук доступу:** `src/hooks/useTemplateSelection.js` читає контекст і викидає помилку розробнику, якщо викликаний поза `TemplateSelectionProvider`.
-- **Межа області:** провайдер обгортає лише робочу область (`CatalogContainer` та `DocumentDraftContainer`) у `App.jsx`. `SiteHeader`, `MainNav` та підвал не потребують стану вибору й залишаються поза провайдером. Представницькі компоненти (`TemplateCard`, `DocumentDraftForm`, `DocumentDraftSummary`) отримують дані й callbacks через явні `props`, не читаючи контекст напряму.
+| `templates` | Початкові предметні дані | `src/data/templates.js`, передається з `App` | `AppLayout` → `TemplateSelectionProvider`, маршрутні сторінки | Не змінюється в межах Л 2.2 |
+| Відкрита сторінка та `templateId` | Стан маршрутизації | URL (`BrowserRouter`, `Routes`, `Route`) | `TemplateDetailsPage` (`useParams`), `DraftCreatePage` (`useSearchParams`) | Відновлюється з адреси при оновленні сторінки |
+| `q`, `onlyAvailable` | Параметри фільтрації каталогу | URL (`useSearchParams` у `useTemplateFilters`) | `TemplateFilters` і `TemplateListPage` | `setQuery` (`replace: true`), `setAvailableOnly`, `resetFilters`; зберігається в історії та при оновленні |
+| `detailsOpen` | Локальний стан інтерфейсу | Конкретний екземпляр `TemplateCard` | Кнопка та блок опису цієї самої картки | Скидається при демонтуванні картки (фільтр або перехід на інший маршрут) |
+| `selectedId` | Останній явний вибір користувача | `TemplateSelectionProvider` (`TemplateSelectionContext`) | `CatalogContainer`, `TemplateDetailsPage`, `DraftCreatePage` | Зберігається при клієнтських переходах; скидається при `clearSelection()` або перезавантаженні |
+| `draft` (`{ requisites, useAiAutofill }`) | Незбережена чернетка документа | Поточний екземпляр `DocumentDraftPage` | `DocumentDraftForm` і `DocumentDraftSummary` | Скидається при натисканні «Очистити поля», зміні `key`, виході зі сторінки або перезавантаженні |
+| `document.title` | Синхронізація із зовнішнім середовищем | `PageHeading` (`useEffect` з функцією очищення) | Вкладка браузера | Оновлюється при переході на іншу сторінку; попередні значення відновлюються при демонтуванні |
 
 ## Контракти `props` та подій
 
 | Компонент / Хук | Вхідні властивості (`props`) / параметри | Домовленість |
 | --- | --- | --- |
-| `AppButton` | `children`, `type`, `variant`, `disabled`, `onClick`, `aria-pressed`, `aria-expanded`, `aria-controls` | `type` за замовчуванням `'button'`; `variant`: `'primary'` або `'secondary'`; передає `onClick` та ARIA-атрибути нативному `<button>` |
-| `TemplateCard` | `item`, `selected`, `onSelect` | Локальний `detailsOpen` керує описом; `selected` задає `aria-pressed` та текстову ознаку; `onSelect(item.id)` повідомляє про вибір |
+| `AppLayout` | `items` | Створює спільну оболонку (`SiteHeader`, `main`, `footer`), обгортає `<Outlet />` у `TemplateSelectionProvider` |
+| `SiteHeader` | `title`, `links` | Логотип-назва є `<Link to="/">`; заголовок `<h1>` перенесено до `PageHeading` кожної сторінки |
+| `MainNav` | `links` (`{ to, label, end? }`) | Рендерить `NavLink` з індикацією активного маршруту (`aria-current="page"`) |
+| `PageHeading` | `title` | Єдиний власник `document.title` (`${title} | SmartDoc AI`) і рівня `<h1>` на сторінці |
+| `AppButton` | `children`, `type`, `variant`, `disabled`, `onClick`, `aria-pressed`, `aria-expanded`, `aria-controls` | `type` за замовчуванням `'button'`; `variant`: `'primary'` або `'secondary'` |
+| `TemplateCard` | `item`, `selected`, `onSelect` | Заголовок містить `Link` на `/templates/${encodeURIComponent(item.id)}`; кнопка вибору викликає `onSelect(item.id)` |
 | `TemplateList` | `items`, `selectedId`, `onSelect`, `emptyTitle` | Порожній масив допустимий і показує `EmptyState` із `emptyTitle` |
 | `TemplateFilters` | `query`, `availableOnly`, `onQueryChange`, `onAvailableOnlyChange`, `onReset` | Керовані `input[type="search"]` (`value`) та `input[type="checkbox"]` (`checked`) |
-| `useTemplateFilters` | `items` | Повертає `{ query, setQuery, availableOnly, setAvailableOnly, visibleItems, resetFilters }` без мутації `items` |
-| `HomePage` | `items`, `selectedId`, `onSelect` | Поєднує фільтри, лічильники та `TemplateList`; не імпортує `templates.js` напряму |
+| `useTemplateFilters` | `items` | Читає `q` і `onlyAvailable=1` з `useSearchParams()`, повертає `{ query, setQuery, availableOnly, setAvailableOnly, visibleItems, resetFilters }` |
+| `TemplateListPage` | `items`, `selectedId`, `onSelect` | Поєднує фільтри з URL, лічильники, `TemplateList` та перехід до `/editor/new` |
+| `TemplateDetailsPage` | `items` | Читає `:templateId` через `useParams()`, показує деталі або `NotFoundPage`, переходить через `useNavigate()` |
+| `DraftCreatePage` | `items` | Читає `?templateId=` з URL або `location.state`, перевіряє шаблон і рендерить `DocumentDraftPage` |
+| `DocumentDraftPage` | `title`, `item`, `onCancel`, `cancelLabel` | Власник `draft`; передає `draft` і callbacks до `DocumentDraftForm` та `DocumentDraftSummary` |
 | `DocumentDraftForm` | `idPrefix`, `templateTitle`, `draft`, `onRequisitesChange`, `onUseAiAutofillChange`, `onReset` | Керована форма чернетки з явним повідомленням про незбереження |
 | `DocumentDraftSummary` | `templateTitle`, `draft` | Відображає поточний стан `draft` (із `trim()` лише для показу) без власного стану |
-| `DocumentDraftPage` | `item`, `onClearSelection` | Власник `draft`, синхронізує `document.title` через `useEffect` з очищенням; за `!item` показує `EmptyState` |
-| `CatalogContainer` | `items` | Адаптує `useTemplateSelection()` до `props` `HomePage` |
-| `DocumentDraftContainer` | — | Читає `selectedId`, `selectedTemplate`, `clearSelection` і задає `key={selectedId ?? 'empty'}` на `DocumentDraftPage` |
-
-### Контракти подій
-
-- `onSelect(id)`: `TemplateCard` → `TemplateList` → `HomePage` → `CatalogContainer` → `TemplateSelectionProvider.selectTemplate(id)`. Оновлює `selectedId`, якщо шаблон із таким `id` існує в каталозі.
-- `onQueryChange(text)`: `TemplateFilters` → `HomePage` (`setQuery`). Оновлює рядок пошуку за назвою/описом.
-- `onAvailableOnlyChange(flag)`: `TemplateFilters` → `HomePage` (`setAvailableOnly`). Перемикає фільтр доступності через `event.target.checked`.
-- `onRequisitesChange(text)`: `DocumentDraftForm` → `DocumentDraftPage` (`handleRequisitesChange`). Незмінно оновлює `draft.requisites` зі збереженням `draft.useAiAutofill`.
-- `onUseAiAutofillChange(flag)`: `DocumentDraftForm` → `DocumentDraftPage` (`handleUseAiAutofillChange`). Незмінно оновлює `draft.useAiAutofill` зі збереженням `draft.requisites`.
-- `onReset()`: у каталозі скидає `query` та `availableOnly` без втрати `selectedId`; у формі чернетки скидає лише поля `draft` без втрати вибраного шаблону.
-- `onClearSelection()`: `DocumentDraftPage` → `DocumentDraftContainer` → `TemplateSelectionProvider.clearSelection()`. Встановлює `selectedId = null`.
-
-## Правила часу існування чернетки
-
-1. **Існування лише в пам'яті:** чернетка (`draft`) живе в стані `DocumentDraftPage` протягом поточного сеансу без запису в `localStorage` чи на сервер. Після перезавантаження сторінки вибір, фільтри та чернетка повертаються до початкових значень.
-2. **Скидання при зміні шаблону (`key`):** на `DocumentDraftPage` у `DocumentDraftContainer` встановлено `key={selectedId ?? 'empty'}`. Вибір іншого шаблону або скасування вибору монтує новий екземпляр `DocumentDraftPage` із порожньою чернеткою.
-3. **Збереження при повторному виборі та фільтрації:** повторне натискання «Вибрати» на вже обраному шаблоні не змінює `key`, тому текст чернетки зберігається. Приховування обраної картки фільтрами каталогу не змінює `selectedId` (він шукається в повному каталозі), тому вибір і чернетка зберігаються, хоча сама картка при демонтуванні втрачає локальний `detailsOpen`.
-4. **Доступність шаблону:** для планування дозволено обирати також тимчасово недоступні шаблони (`available: false`); їхній статус залишається видимим у картці та секції підготовки чернетки, а надсилання/збереження поки недоступне.
-
-## Обґрунтування засобів керування станом
-
-| Потреба | Обраний засіб | Обґрунтування |
-| --- | --- | --- |
-| Розгортання опису картки (`detailsOpen`) | Локальний `useState` у `TemplateCard` | Стан стосується лише однієї картки й не потрібен сусіднім карткам чи формі |
-| Пошук і фільтр «Лише доступні» | Стан у `HomePage` через власний хук `useTemplateFilters` + `props` | Логіка фільтрації відокремлена від JSX, параметри потрібні лише фільтрам і списку одного сценарію |
-| Поля та підсумок чернетки | Підняття стану `draft` до `DocumentDraftPage` | Найближчий спільний предок для `DocumentDraftForm` і `DocumentDraftSummary` |
-| Вибір шаблону між каталогом і чернеткою | Обмежений Context API (`TemplateSelectionProvider`) + контейнери | Узгоджує вибір між двома гілками робочої області без проміжного прокидання `props` і без зайвого розширення на шапку/підвал |
-| Видимі шаблони, лічильники, `selectedTemplate` | Звичайні обчислення під час рендеру | Похідні значення визначаються актуальними `items`, фільтрами та `selectedId` без дублювання стану |
-| Заголовок вкладки браузера (`document.title`) | `useEffect` у `DocumentDraftPage` з функцією очищення | Синхронізація із зовнішньою властивістю браузера, коректна в `StrictMode` |
+| `NotFoundPage` | `title`, `message` | Пояснення відсутнього маршруту чи запису з `Link` на `/` та `/templates` |

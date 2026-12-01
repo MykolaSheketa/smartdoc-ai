@@ -1,0 +1,54 @@
+import { Link } from 'react-router-dom';
+import PageHeading from '../components/ui/PageHeading.jsx';
+import Section from '../components/ui/Section.jsx';
+import TemplateCatalogSummary from '../components/templates/TemplateCatalogSummary.jsx';
+import TemplateFilters from '../components/templates/TemplateFilters.jsx';
+import TemplateList from '../components/templates/TemplateList.jsx';
+import useTemplateFilters from '../hooks/useTemplateFilters.js';
+
+export default function TemplateListPage({ items, selectedId, onSelect }) {
+    const {
+        query,
+        setQuery,
+        availableOnly,
+        setAvailableOnly,
+        visibleItems,
+        resetFilters,
+    } = useTemplateFilters(items);
+
+    const draftSearch = selectedId
+        ? `?${new URLSearchParams({ templateId: selectedId })}`
+        : '';
+
+    return (
+        <>
+            <PageHeading title="Каталог шаблонів" />
+            <Section id="catalog" title="Пошук і вибір шаблону">
+                <TemplateCatalogSummary total={items.length} />
+                <TemplateFilters
+                    query={query}
+                    availableOnly={availableOnly}
+                    onQueryChange={setQuery}
+                    onAvailableOnlyChange={setAvailableOnly}
+                    onReset={resetFilters}
+                />
+                <p className="catalog-visible-count">Показано шаблонів: {visibleItems.length}</p>
+                <TemplateList
+                    items={visibleItems}
+                    selectedId={selectedId}
+                    onSelect={onSelect}
+                    emptyTitle={
+                        items.length === 0
+                            ? 'Шаблони ще не додано.'
+                            : 'За цими фільтрами нічого не знайдено.'
+                    }
+                />
+                <p className="catalog-next-action">
+                    <Link to={`/editor/new${draftSearch}`}>
+                        Підготувати чернетку документа
+                    </Link>
+                </p>
+            </Section>
+        </>
+    );
+}
