@@ -489,3 +489,76 @@ select:focus-visible {
 main h1 {
   overflow-wrap: anywhere;
 }
+
+.async-state-box {
+  padding: 1.25rem;
+  border: 1px solid #c7d2dc;
+  border-radius: 0.5rem;
+  background: white;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.async-inline-status {
+  min-height: 1.5rem;
+  margin-block: 0.5rem;
+  font-weight: 600;
+  color: #075a94;
+}
+
+.async-inline-status:empty {
+  display: none;
+}
+
+.draft-fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.draft-fieldset legend {
+  font-weight: 700;
+  color: #172b3a;
+  margin-bottom: 0.5rem;
+}
+
+.autofill-panel {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed #687d8d;
+  border-radius: 0.375rem;
+  background: #f8fafc;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.autofill-panel .form-actions {
+  margin-top: 0;
+}
+
+.autofill-error-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.dev-tools {
+  margin-top: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #c7d2dc;
+  border-radius: 0.5rem;
+  background: #f4f6f8;
+}
+
+.dev-tools summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #455b6b;
+}

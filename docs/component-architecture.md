@@ -1,4 +1,4 @@
-# Компонентна архітектура SmartDoc AI (Л 1.2 – Л 3.1)
+# Компонентна архітектура SmartDoc AI (Л 1.2 – Л 3.2)
 
 ## Ієрархія відображення та маршрутів
 
@@ -11,93 +11,106 @@ BrowserRouter (src/main.jsx)
         Link (to="/")
         MainNav (NavLink: /, /templates, /drafts)
       main#main-content
-        TemplateSelectionProvider (область спільного вибору шаблону)
-          DocumentsProvider (спільна локальна колекція документів та CRUD-операції)
-            Outlet
-              / -> HomePage (PageHeading, Section, Link)
-              /templates -> CatalogContainer -> TemplateListPage
-                PageHeading, Section
-                TemplateCatalogSummary
-                TemplateFilters (значення з URL)
-                TemplateList -> TemplateCard (Link до /templates/:templateId) -> TemplateStatusBadge
-                Link до /drafts/new?templateId=...
-              /templates/:templateId -> TemplateDetailsPage
-                PageHeading, TemplateStatusBadge, AppButton (selectTemplate + navigate), Link
-                або NotFoundPage (якщо templateId не знайдено)
-              /drafts -> DocumentsLayout (підменю: ., new; DocumentNotice; Outlet)
-                index -> DocumentsPage
-                  PageHeading, Section, DocumentFilters (URL: q, status, sort)
-                  DocumentTable (Переглянути, Редагувати, Видалити з підтвердженням)
-                  або EmptyState (порожня колекція або відсутність збігів)
-                new -> DraftCreatePage -> DocumentDraftPage (key={`new-${initialTemplateId || 'none'}`})
-                :documentId -> DocumentDetailsPage (перегляд, посилання на редагування, видалення)
-                :documentId/edit -> DraftEditPage -> DocumentDraftPage (key={`edit-${doc.id}`})
-              /editor/new -> DraftCreatePage (сумісний маршрут створення)
-              * -> NotFoundPage
+        TemplatesProvider (асинхронний знімок каталогу шаблонів)
+          TemplateSelectionProvider (область спільного вибору шаблону)
+            DocumentsProvider (асинхронний знімок документів та CRUD-операції)
+              Outlet
+                / -> HomePage (PageHeading, Section, Link)
+                /templates -> TemplatesGate -> CatalogContainer -> TemplateListPage
+                  PageHeading, Section, AppButton (оновлення каталогу)
+                  TemplateCatalogSummary, TemplateFilters (URL: q, onlyAvailable=1)
+                  TemplateList -> TemplateCard -> TemplateStatusBadge
+                /templates/:templateId -> TemplatesGate -> TemplateDetailsPage
+                /drafts -> DocumentsLayout (підменю: ., new; DocumentNotice; TemplatesGate -> DocumentsGate -> Outlet)
+                  index -> DocumentsPage
+                    PageHeading, Section, AppButton (Оновити дані, Скинути до початкових даних)
+                    DocumentFilters (URL: q, status, sort)
+                    DocumentTable (isMutating блокує повторне видалення) або EmptyState
+                  new -> DraftCreatePage -> DocumentDraftPage (key/draftKey: new-...)
+                  :documentId -> DocumentDetailsPage (перегляд, редагування, асинхронне видалення)
+                  :documentId/edit -> DraftEditPage -> DocumentDraftPage (key/draftKey: edit-...)
+                /editor/new -> TemplatesGate -> DocumentsGate -> DraftCreatePage
+                * -> NotFoundPage
       footer
 ```
 
-Оболонка (`AppLayout`, `SiteHeader`, `MainNav`, `footer`) залишається поза провайдерами. `DocumentsProvider` розташовано над `<Outlet />`, щоб створені, відредаговані та видалені записи зберігалися при переходах між сторінками й не втрачалися при демонтуванні окремих маршрутів.
+Оболонка (`AppLayout`, `SiteHeader`, `MainNav`, `footer`) залишається поза провайдерами. `TemplatesProvider` та `DocumentsProvider` зберігають отримані знімки даних над `<Outlet />`, тому навігація між маршрутами не втрачає завантажені дані, а `DocumentsGate` і `TemplatesGate` не допускають передчасного показу `NotFoundPage` до завершення читання.
+
+## Схема сервісного шару та межі відповідальності
+
+```text
+Сторінки та форми (DocumentsPage, DocumentDraftPage, DraftCreatePage, DraftEditPage, TemplateListPage)
+  ↓
+Провайдери та хуки (DocumentsProvider, TemplatesProvider, useDocuments, useTemplates, useDeleteDocument, useDocumentRecord)
+  ↓
+Єдина точка вибору джерела (src/services/documentsService.js, src/services/templatesService.js)
+  ├── mockDocumentService.js (затримка, одноразові відмови, ШІ-автозаповнення) → storage.js (localStorage)
+  └── apiDocumentService.js (fetch, HTTP-статуси, AbortSignal) → зовнішній REST API (VITE_API_BASE_URL)
+```
+
+| Модуль | Відповідальність | Чого не повинен знати |
+| --- | --- | --- |
+| `DocumentDraftForm` / сторінки | Поля, стани UI, підтвердження дій, перехід після успіху | Ключі `localStorage`, URL API, HTTP-методи |
+| `DocumentsProvider` / `TemplatesProvider` | Знімок колекції, стани `loading`/`success`/`error`/`isMutating`, захист від гонок | Внутрішній формат зберігання чи парсинг JSON |
+| `documentsService` / `templatesService` | Єдина точка вибору реалізації (`mock` або `api` за `VITE_DATA_SOURCE`) | JSX, навігація, стан форми |
+| `documentContract.js` | Валідація команд запису (`toDocumentInput`) і структури відповідей (`toDocument`, `toDocumentList`, `toAutofillResult`) | React-стан, маршрутизація |
+| `storage.js` | Версіоноване читання/запис у `localStorage`, безпечний парсинг JSON, чернетки форми | Бізнес-правила документів і затримки |
+| `ServiceError.js` | Уніфікований клас помилки (`code`, `status`, `errors`) та `errorMessage(error)` | Внутрішня структура компонентів |
+
+## Контракт асинхронних операцій (`documentsService` та `templatesService`)
+
+| Операція | Вхід | Успішний результат (`Promise`) | Відмова (`ServiceError`) |
+| --- | --- | --- | --- |
+| `getAll({ signal })` | `{ signal }` (`AbortSignal`) | Масив записів (зокрема `[]`) | `MOCK_FAILURE`, `NETWORK`, `HTTP`, `BAD_DATA` або `AbortError` |
+| `getById(id, { signal })` | `id`, `{ signal }` | Один запис за `id` | `NOT_FOUND` або помилка мережі/даних |
+| `create(input)` | Поля документа без `id` | Повний збережений запис із `id` та `updatedAt` | `VALIDATION` (`errors`), `MOCK_FAILURE`, `STORAGE_WRITE`, `HTTP` |
+| `update(id, input)` | `id` та всі редаговані поля | Повний оновлений запис із незмінним `id` | `NOT_FOUND`, `VALIDATION`, `MOCK_FAILURE`, `STORAGE_WRITE` |
+| `delete(id)` | `id` документа | `undefined` після підтвердження | `NOT_FOUND`, `MOCK_FAILURE`, `STORAGE_WRITE` |
+| `autofillRequisites(payload, { signal })` | `{ templateId, title, counterparty, requisites }`, `{ signal }` | `{ title, counterparty, requisites, note }` | `VALIDATION` (не обрано шаблон), `MOCK_FAILURE`, `BAD_DATA` |
+| `resetToDefaults({ signal })` | `{ signal }` | Початковий масив документів (і очищення чернеток) | `MOCK_FAILURE`, `STORAGE_WRITE` |
+
+Провайдер `DocumentsProvider` перетворює результат операцій запису на формат `{ ok: true, record }` або `{ ok: false, message, errors, code }`, тому форма не містить `fetch` або `localStorage` і зберігає введені поля у разі відмови.
+
+## Стани async-операцій та захист від гонок запитів
+
+- **Читання (`TemplatesGate`, `DocumentsGate`, `useDocumentRecord`):**
+  - `loading`: відображає текстовий індикатор (`role="status"`, `aria-busy="true"`), приховує таблицю/деталі та не показує передчасно `EmptyState` або `NotFoundPage`.
+  - `error`: показує зрозуміле повідомлення (`role="alert"`) та кнопку повтору **«Спробувати ще раз»** (або **«Повторити читання»**), не підміняючи помилку порожнім списком.
+  - `success` (порожня колекція vs відсутність збігів): розрізняються лише після успішного завантаження даних.
+- **Запис та ШІ-автозаповнення (`DocumentsProvider`, `DocumentDraftPage`, `DocumentDraftForm`):**
+  - Під час `isSubmitting` / `isAutofilling` форма блокується через `<fieldset disabled={isBusy}>` і `aria-busy={isBusy}`, а `submitting` ref та `mutationLock` ref негайно блокують повторне подання до наступного рендеру.
+  - Повідомлення статусу (`role="status"`): «Збереження документа…», «Виконується локальне ШІ-автозаповнення…», «Опрацювання зміни…».
+  - При відмові ШІ-автозаповнення чернетка не очищується і з'являється кнопка **«Повторити автозаповнення»**.
+- **Захист від застарілих відповідей і розмонтування:**
+  - `AbortController` скасовує попереднє читання або автозаповнення при повторному запуску чи розмонтуванні.
+  - Лічильники версій (`readVersion`, `autofillVersion`) і перевірки `mounted.current` / `pageAlive.current` / `activeId.current === doc.id` гарантують, що застаріла відповідь не перезапише актуальний стан і не виконає навігацію зі вже закритої або іншої сторінки.
+
+## Ключі та формат `localStorage`
+
+Усі дані зберігаються в `localStorage` поточного `origin` через `src/services/storage.js` у версіонованому форматі `{ "version": 1, "data": ... }`:
+
+| Ключ | Версія | Призначення | Обробка відсутності / пошкодження (fallback) |
+| --- | --- | --- | --- |
+| `smartdoc.documents.v1` | `1` | Збережені документи (CRUD) | За відсутності ключа або пошкодженому JSON/схемі безпечно відновлюється `src/data/documents.js`; збережений порожній масив `[]` зберігається |
+| `smartdoc.templates.v1` | `1` | Каталог шаблонів | За відсутності або пошкодження відновлюється `src/data/templates.js` |
+| `smartdoc.drafts.v1` | `1` | Незбережені чернетки форми за `draftKey` (`new-...`, `edit-...`) | За пошкодження повертається `{}` (порожня мапа чернеток); очищується після успішного збереження, скидання або скасування |
+
+Кнопка **«Скинути до початкових даних»** на `/drafts` після підтвердження викликає `resetDocuments()`, що повертає `smartdoc.documents.v1` до початкових записів та очищує `smartdoc.drafts.v1`.
+
+## Обробка помилок (`ServiceError`)
+
+`ServiceError` використовує коди: `VALIDATION`, `BAD_DATA`, `NOT_FOUND`, `MOCK_FAILURE`, `STORAGE_WRITE`, `CONFIG`, `NETWORK`, `HTTP`. У UI відображаються лише безпечні людиночитані повідомлення (`errorMessage(error)`), без технічних стеків чи сирого HTML.
 
 ## Модель запису документа (`DocumentRecord`) та правила валідації
 
-Початкові демонстраційні записи містяться в `src/data/documents.js` і використовуються лише для ініціалізації стану в `DocumentsProvider`.
-
 | Поле | Тип | Правило валідації та нормалізації (`src/domain/documentValidation.js`) |
 | --- | --- | --- |
-| `id` | `string` | Стабільний ідентифікатор (`doc-${crypto.randomUUID()}`); не редагується у формі, зберігається при оновленні |
-| `templateId` | `string` | Обов'язково; має існувати в довіднику `templates` (`src/data/templates.js`) |
+| `id` | `string` | Стабільний ідентифікатор (`doc-${crypto.randomUUID()}`), формується сервісом при створенні |
+| `templateId` | `string` | Обов'язково; має існувати в каталозі `templates` |
 | `title` | `string` | Обов'язково; після `trim()` від 5 до 120 символів |
-| `counterparty` | `string` | Обов'язково; дані замовника / контрагента, після `trim()` від 3 до 120 символів |
-| `requisites` | `string` | Обов'язково; вхідні реквізити та текст, після `trim()` від 10 до 1000 символів |
-| `status` | `'draft' \| 'ready'` | Має належати до допустимих статусів (`Чернетка` або `Готово до перевірки`). Міжпольний зв'язок: для `ready` поле `requisites` має містити щонайменше 20 символів |
+| `counterparty` | `string` | Обов'язково; після `trim()` від 3 до 120 символів |
+| `requisites` | `string` | Обов'язково; після `trim()` від 10 до 1000 символів (для `ready` — від 20 символів) |
+| `status` | `'draft' \| 'ready'` | Допустимі статуси: `Чернетка` або `Готово до перевірки` |
 | `note` | `string` | Необов'язково; після `trim()` до 300 символів |
-| `useAiAutofill` | `boolean` | Логічне значення (прапорець потреби ШІ-автозаповнення) |
-| `updatedAt` | `string` | ISO-мітка часу, формується під час `createDocument` і оновлюється під час `updateDocument` |
-
-Обрізання пробілів (`trim()`) виконується лише під час валідації/нормалізації перед збереженням і для формування підсумку в `DocumentDraftSummary`, а не в `onChange` при кожному натисканні клавіші.
-
-## Карта маршрутів і параметрів URL
-
-| Маршрут | Сторінка / Контейнер | Параметри URL | Джерело даних | Поведінка при відсутності / помилці |
-| --- | --- | --- | --- | --- |
-| `/` | `HomePage` | — | Статичний опис призначення та безпечної обробки даних | — |
-| `/templates` | `CatalogContainer` → `TemplateListPage` | Query: `q`, `onlyAvailable=1` | `templates` + `useTemplateFilters` (`useSearchParams`) | Порожній каталог або `EmptyState` «За цими фільтрами нічого не знайдено.» |
-| `/templates/:templateId` | `TemplateDetailsPage` | Path: `:templateId` (`useParams()`) | Пошук у `templates` | `NotFoundPage` («Шаблон не знайдено») |
-| `/drafts` | `DocumentsLayout` → `DocumentsPage` | Query: `q`, `status` (`all`/`draft`/`ready`), `sort` (`updated-desc`/`updated-asc`/`title`) | `useDocuments()` + `useDocumentFilters()` | Розрізняє порожню колекцію («Документів ще немає.») та відсутність збігів («За цими умовами нічого не знайдено.») |
-| `/drafts/new` | `DraftCreatePage` → `DocumentDraftPage` | Query (опціонально): `?templateId=...` | `templates` + `useDocuments().createDocument` | За відсутності `templateId` дозволяє обрати шаблон у `<select>`; при невалідному `templateId` показує `NotFoundPage` |
-| `/drafts/:documentId` | `DocumentDetailsPage` | Path: `:documentId` (`useParams()`) | `useDocuments().documents` | `NotFoundPage` («Документ не знайдено») |
-| `/drafts/:documentId/edit` | `DraftEditPage` → `DocumentDraftPage` | Path: `:documentId` (`useParams()`) | `useDocuments()` (`documents`, `updateDocument`, `deleteWithConfirmation`) | `NotFoundPage` («Документ для редагування не знайдено») |
-| `/editor/new` | `DraftCreatePage` | Query: `?templateId=...` | Сумісний маршрут для прямих посилань із Л 2.2 | Аналогічно `/drafts/new` |
-| `*` | `NotFoundPage` | Будь-який невідомий шлях | — | Повідомлення 404 і посилання на `/` та `/templates` |
-
-## Контракти локальних CRUD-операцій (`DocumentsProvider`)
-
-Операції відокремлені від JSX форми та повертають синхронний результат, підготовлений до подальшого переходу на асинхронний сервісний шар у Л 3.2:
-
-| Операція | Вхід | Успіх | Відмова |
-| --- | --- | --- | --- |
-| `createDocument(input)` | Поля форми документа | `{ ok: true, record }` (новий `id`, `updatedAt`, додано в колекцію незмінно) | `{ ok: false, errors }` (помилки валідації полів, колекція не змінюється) |
-| `updateDocument(id, input)` | `id` і поля форми | `{ ok: true, record }` (зберігає `id`, оновлює `updatedAt` через `.map()`) | `{ ok: false, message }` (відсутній запис) або `{ ok: false, errors }` |
-| `deleteDocument(id)` | `id` документа | `{ ok: true }` (вилучає запис через `.filter()`) | `{ ok: false, message }` (відсутній запис) |
-| Перегляд | `:documentId` маршруту | Знайдений запис у `documents` | `NotFoundPage` |
-
-Підтвердження видалення винесене у спільний хук `useDeleteDocument()`, який викликає `window.confirm(...)` із назвою та `id` документа перед `deleteDocument(doc.id)`. Якщо видалення відбувається зі сторінки редагування (`DraftEditPage`), після підтвердження виконується перехід на `/drafts` із `{ replace: true }`, що коректно скидає/розмонтовує форму.
-
-## Карта стану та власники
-
-| Значення | Природа | Власник у проєкті | Споживачі | Скидання / оновлення |
-| --- | --- | --- | --- | --- |
-| `templates` | Початковий довідник шаблонів | `src/data/templates.js` | `AppLayout` → провайдери й сторінки | Незмінний довідник |
-| `documents`, `notice` | Спільна локальна колекція документів і повідомлення про операцію | `DocumentsProvider` (`DocumentsContext`) | `DocumentsPage`, `DraftCreatePage`, `DocumentDetailsPage`, `DraftEditPage`, `DocumentNotice` | Незмінні оновлення через CRUD; при перезавантаженні сторінки відновлюються початкові записи з `src/data/documents.js` |
-| `draft`, `touched`, `attempted`, `operationError` | Незбережена чернетка та стан валідації форми | Поточний екземпляр `DocumentDraftPage` | `DocumentDraftForm`, `DocumentDraftSummary` | `onBlur` позначає `touched[field]`; `onSubmit` встановлює `attempted = true`; скидається через «Відновити початкові поля», зміну `key` або вихід зі сторінки |
-| `q`, `status`, `sort` (для `/drafts`) | Параметри пошуку, фільтрації й сортування списку | URL (`useSearchParams` у `useDocumentFilters`) | `DocumentFilters`, `DocumentsPage` | Зміна умов оновлює URL; `visibleDocuments` обчислюється без дублювання в `useState` |
-| `selectedId` | Останній явний вибір шаблону | `TemplateSelectionProvider` | `CatalogContainer`, `TemplateDetailsPage`, `DraftCreatePage` | Зберігається при переходах; скидається при `clearSelection()` або перезавантаженні |
-| `document.title` | Синхронізація із заголовком вкладки | `PageHeading` (`useEffect` з очищенням) | Вкладка браузера | Оновлюється при зміні сторінки |
-
-## Контракти спільних UI-компонентів
-
-- **`FormField` (`id`, `label`, `hint`, `error`, `children`)**: розширено підтримкою `error` (`<p id={`${id}-error`} className="field-error">`). Батьківський компонент встановлює на вкладеному полі `aria-invalid` та `aria-describedby` (зв'язуючи `${id}-hint` і за потреби `${id}-error`).
-- **`AppButton` (`children`, `type`, `variant`, `disabled`, `onClick`, `aria-*`)**: `type="button"` за замовчуванням, використовується для дій форм (`submit`, скидання, скасування), видалення та закриття повідомлень.
-- **`EmptyState` (`title`, `children`)**: використовується для порожньої колекції документів, відсутності збігів за фільтром та порожнього каталогу шаблонів.
-- **`Section` (`id`, `title`, `children`)**: спільне обрамлення змістових секцій на всіх сторінках.
+| `useAiAutofill` | `boolean` | Логічне значення |
+| `updatedAt` | `string` | ISO-мітка часу, формується сервісом |

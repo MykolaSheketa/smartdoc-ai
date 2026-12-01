@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PageHeading from '../components/ui/PageHeading.jsx';
 import Section from '../components/ui/Section.jsx';
 import AppButton from '../components/ui/AppButton.jsx';
@@ -6,6 +6,14 @@ import TemplateStatusBadge from '../components/templates/TemplateStatusBadge.jsx
 import DocumentDraftForm from '../components/documents/DocumentDraftForm.jsx';
 import DocumentDraftSummary from '../components/documents/DocumentDraftSummary.jsx';
 import { validateDocument } from '../domain/documentValidation.js';
+import { dataSourceMode, documentsService } from '../services/documentsService.js';
+import { failNextMockDocumentRequest } from '../services/mockDocumentService.js';
+import { errorMessage } from '../services/ServiceError.js';
+import {
+    clearDraftFromStorage,
+    loadDraftFromStorage,
+    saveDraftToStorage,
+} from '../services/storage.js';
 
 const EMPTY_DRAFT = {
     templateId: '',
@@ -18,6 +26,7 @@ const EMPTY_DRAFT = {
 };
 
 export default function DocumentDraftPage({
+    draftKey = '',
     title = 'Підготовка документа',
     templates,
     initialDraft = EMPTY_DRAFT,
@@ -37,17 +46,30 @@ export default function DocumentDraftPage({
         useAiAutofill: Boolean(initialDraft.useAiAutofill),
     };
 
-    const [draft, setDraft] = useState(() => ({ ...initialValues }));
+    const [draft, setDraft] = useState(() => {
+        const stored = loadDraftFromStorage(draftKey);
+        return stored ?? { ...initialValues };
+    });
     const [touched, setTouched] = useState({});
     const [attempted, setAttempted] = useState(false);
     const [operationError, setOperationError] = useState('');
+    const [autofillError, setAutofillError] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isAutofilling, setIsAutofilling] = useState(false);
 
-    const validation = validateDocument(draft, templates);
-    const errors = Object.fromEntries(
-        Object.entries(validation.errors).filter(
-            ([field]) => attempted || touched[field],
-        ),
-    );
+    const submitting = useRef(false);
+    const alive = useRef(false);
+    const autofillController = useRef(null);
+    const autofillVersion = useRef(0);
+
+    useEffect(() => {
+        alive.current = true;
+        return () => {
+            alive.current = false;
+            autofillController.current?.abort();
+            autofillVersion.current += 1;
+        };
+    }, []);
 
     const isDirty =
         draft.templateId !== initialValues.templateId ||
@@ -58,19 +80,40 @@ export default function DocumentDraftPage({
         draft.note !== initialValues.note ||
         draft.useAiAutofill !== initialValues.useAiAutofill;
 
+    useEffect(() => {
+        if (!draftKey) return;
+        if (isDirty) {
+            saveDraftToStorage(draftKey, draft);
+        } else {
+            clearDraftFromStorage(draftKey);
+        }
+    }, [draftKey, draft, isDirty]);
+
+    const validation = validateDocument(draft, templates);
+    const errors = Object.fromEntries(
+        Object.entries(validation.errors).filter(
+            ([field]) => attempted || touched[field],
+        ),
+    );
+
     const selectedTemplate = templates.find((entry) => entry.id === draft.templateId);
 
     function handleChange(field, value) {
         setDraft((previous) => ({ ...previous, [field]: value }));
         setOperationError('');
+        if (field === 'templateId' || field === 'requisites') {
+            setAutofillError('');
+        }
     }
 
     function handleBlur(field) {
         setTouched((previous) => ({ ...previous, [field]: true }));
     }
 
-    function handleSubmit(event) {
+    async function handleSubmit(event) {
         event.preventDefault();
+        if (submitting.current || isAutofilling) return;
+
         setAttempted(true);
         setOperationError('');
 
@@ -91,36 +134,108 @@ export default function DocumentDraftPage({
             return;
         }
 
-        const result = onSave(validation.value);
-        if (!result.ok) {
-            setOperationError(
-                result.message || Object.values(result.errors ?? {}).join(' '),
+        submitting.current = true;
+        setIsSubmitting(true);
+
+        try {
+            const result = await onSave(validation.value);
+            if (result.ok) {
+                clearDraftFromStorage(draftKey);
+            } else if (alive.current) {
+                setOperationError(
+                    result.errors
+                        ? Object.values(result.errors).join(' ')
+                        : result.message || 'Не вдалося зберегти документ.',
+                );
+            }
+        } catch {
+            if (alive.current) {
+                setOperationError('Не вдалося завершити збереження.');
+            }
+        } finally {
+            submitting.current = false;
+            if (alive.current) {
+                setIsSubmitting(false);
+            }
+        }
+    }
+
+    async function handleAutofill() {
+        if (submitting.current || isAutofilling) return;
+
+        autofillController.current?.abort();
+        const controller = new AbortController();
+        autofillController.current = controller;
+        const version = ++autofillVersion.current;
+
+        setAutofillError('');
+        setOperationError('');
+        setIsAutofilling(true);
+
+        try {
+            const result = await documentsService.autofillRequisites(
+                {
+                    templateId: draft.templateId,
+                    title: draft.title,
+                    counterparty: draft.counterparty,
+                    requisites: draft.requisites,
+                },
+                { signal: controller.signal },
             );
+
+            if (!alive.current || controller.signal.aborted || version !== autofillVersion.current) {
+                return;
+            }
+
+            setDraft((previous) => ({
+                ...previous,
+                title: result.title,
+                counterparty: result.counterparty,
+                requisites: result.requisites,
+                note: result.note,
+                useAiAutofill: true,
+            }));
+        } catch (cause) {
+            if (!alive.current || controller.signal.aborted || version !== autofillVersion.current) {
+                return;
+            }
+            setAutofillError(errorMessage(cause));
+        } finally {
+            if (alive.current && version === autofillVersion.current) {
+                setIsAutofilling(false);
+            }
         }
     }
 
     function handleReset() {
+        if (submitting.current || isAutofilling) return;
         if (!isDirty) return;
         if (
             !window.confirm('Відкинути введені зміни та відновити початкові поля?')
         ) {
             return;
         }
+        clearDraftFromStorage(draftKey);
         setDraft({ ...initialValues });
         setTouched({});
         setAttempted(false);
         setOperationError('');
+        setAutofillError('');
     }
 
     function handleCancel() {
+        if (submitting.current || isAutofilling) return;
         if (
             isDirty &&
             !window.confirm('Вийти та відкинути незбережені зміни?')
         ) {
             return;
         }
+        clearDraftFromStorage(draftKey);
         onCancel();
     }
+
+    const isBusy = isSubmitting || isAutofilling;
 
     return (
         <>
@@ -139,10 +254,14 @@ export default function DocumentDraftPage({
                         draft={draft}
                         errors={errors}
                         operationError={operationError}
+                        autofillError={autofillError}
+                        isSubmitting={isSubmitting}
+                        isAutofilling={isAutofilling}
                         onChange={handleChange}
                         onBlur={handleBlur}
-                        onSubmit={handleSubmit}
+                        onSubmit={(event) => void handleSubmit(event)}
                         onReset={handleReset}
+                        onAutofill={() => void handleAutofill()}
                         submitLabel={submitLabel}
                     />
                     <DocumentDraftSummary
@@ -151,15 +270,52 @@ export default function DocumentDraftPage({
                     />
                 </div>
                 <div className="form-actions draft-clear-action">
-                    <AppButton variant="secondary" onClick={handleCancel}>
+                    <AppButton
+                        variant="secondary"
+                        disabled={isBusy}
+                        onClick={handleCancel}
+                    >
                         {cancelLabel}
                     </AppButton>
                     {onDelete && (
-                        <AppButton variant="secondary" onClick={onDelete}>
+                        <AppButton
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() => void onDelete()}
+                        >
                             Видалити документ
                         </AppButton>
                     )}
                 </div>
+
+                {import.meta.env.DEV && dataSourceMode === 'mock' && (
+                    <details className="dev-tools">
+                        <summary>Навчальна перевірка відмов сервісу (DEV)</summary>
+                        <div className="form-actions">
+                            <AppButton
+                                variant="secondary"
+                                disabled={isBusy}
+                                onClick={() => failNextMockDocumentRequest('autofill')}
+                            >
+                                Зімітувати відмову ШІ-автозаповнення
+                            </AppButton>
+                            <AppButton
+                                variant="secondary"
+                                disabled={isBusy}
+                                onClick={() => failNextMockDocumentRequest('create')}
+                            >
+                                Зімітувати відмову створення
+                            </AppButton>
+                            <AppButton
+                                variant="secondary"
+                                disabled={isBusy}
+                                onClick={() => failNextMockDocumentRequest('update')}
+                            >
+                                Зімітувати відмову оновлення
+                            </AppButton>
+                        </div>
+                    </details>
+                )}
             </Section>
         </>
     );

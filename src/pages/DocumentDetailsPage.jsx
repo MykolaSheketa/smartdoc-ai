@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import PageHeading from '../components/ui/PageHeading.jsx';
 import Section from '../components/ui/Section.jsx';
 import AppButton from '../components/ui/AppButton.jsx';
 import TemplateStatusBadge from '../components/templates/TemplateStatusBadge.jsx';
 import useDocuments from '../hooks/useDocuments.js';
+import useTemplates from '../hooks/useTemplates.js';
 import useDeleteDocument from '../hooks/useDeleteDocument.js';
 import { getDocumentStatusLabel } from '../domain/documentValidation.js';
+import { dataSourceMode } from '../services/documentsService.js';
+import { failNextMockDocumentRequest } from '../services/mockDocumentService.js';
 import NotFoundPage from './NotFoundPage.jsx';
 
 function formatDate(isoString) {
@@ -18,12 +21,29 @@ function formatDate(isoString) {
     });
 }
 
-export default function DocumentDetailsPage({ items }) {
+export default function DocumentDetailsPage() {
     const { documentId } = useParams();
     const navigate = useNavigate();
-    const { documents } = useDocuments();
+    const { templates } = useTemplates();
+    const { documents, isMutating } = useDocuments();
     const deleteWithConfirmation = useDeleteDocument();
     const [error, setError] = useState('');
+
+    const pageAlive = useRef(false);
+    useEffect(() => {
+        pageAlive.current = true;
+        return () => {
+            pageAlive.current = false;
+        };
+    }, []);
+
+    const activeId = useRef(documentId);
+    useEffect(() => {
+        activeId.current = documentId;
+        return () => {
+            activeId.current = null;
+        };
+    }, [documentId]);
 
     const doc = documents.find((entry) => entry.id === documentId);
 
@@ -31,16 +51,18 @@ export default function DocumentDetailsPage({ items }) {
         return (
             <NotFoundPage
                 title="Документ не знайдено"
-                message="Запис відсутній у поточній локальній колекції або був видалений."
+                message="Запис відсутній у поточній колекції або був видалений."
             />
         );
     }
 
-    const template = items.find((entry) => entry.id === doc.templateId);
+    const template = templates.find((entry) => entry.id === doc.templateId);
 
-    function handleDelete() {
+    async function handleDelete() {
+        if (isMutating) return;
         setError('');
-        const result = deleteWithConfirmation(doc);
+        const result = await deleteWithConfirmation(doc);
+        if (!pageAlive.current || activeId.current !== doc.id) return;
         if (result.ok) {
             navigate('/drafts', { replace: true });
         } else if (!result.cancelled) {
@@ -52,6 +74,9 @@ export default function DocumentDetailsPage({ items }) {
         <>
             <PageHeading title={doc.title} />
             <Section id="document-details" title="Відомості документа">
+                <p role="status" className="async-inline-status">
+                    {isMutating ? 'Опрацювання зміни…' : ''}
+                </p>
                 {error && (
                     <p role="alert" className="field-error">
                         {error}
@@ -89,9 +114,22 @@ export default function DocumentDetailsPage({ items }) {
                     <Link to={`/drafts/${encodeURIComponent(doc.id)}/edit`}>
                         Редагувати документ
                     </Link>
-                    <AppButton variant="secondary" onClick={handleDelete}>
-                        Видалити документ
+                    <AppButton
+                        variant="secondary"
+                        disabled={isMutating}
+                        onClick={() => void handleDelete()}
+                    >
+                        {isMutating ? 'Опрацювання…' : 'Видалити документ'}
                     </AppButton>
+                    {import.meta.env.DEV && dataSourceMode === 'mock' && (
+                        <AppButton
+                            variant="secondary"
+                            disabled={isMutating}
+                            onClick={() => failNextMockDocumentRequest('delete')}
+                        >
+                            Зімітувати відмову видалення (DEV)
+                        </AppButton>
+                    )}
                     <Link to="/drafts">До всіх документів</Link>
                 </div>
             </Section>

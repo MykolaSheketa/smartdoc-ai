@@ -3,19 +3,21 @@ import PageHeading from '../components/ui/PageHeading.jsx';
 import AppButton from '../components/ui/AppButton.jsx';
 import TemplateStatusBadge from '../components/templates/TemplateStatusBadge.jsx';
 import useTemplateSelection from '../hooks/useTemplateSelection.js';
+import useTemplates from '../hooks/useTemplates.js';
 import NotFoundPage from './NotFoundPage.jsx';
 
-export default function TemplateDetailsPage({ items }) {
+export default function TemplateDetailsPage() {
     const { templateId } = useParams();
     const navigate = useNavigate();
+    const { templates } = useTemplates();
     const { selectTemplate } = useTemplateSelection();
-    const item = items.find((entry) => entry.id === templateId);
+    const item = templates.find((entry) => entry.id === templateId);
 
     if (!item) {
         return (
             <NotFoundPage
                 title="Шаблон не знайдено"
-                message="У локальному каталозі немає шаблону з таким ідентифікатором."
+                message="У каталозі немає шаблону з таким ідентифікатором."
             />
         );
     }

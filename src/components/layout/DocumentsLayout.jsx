@@ -1,7 +1,15 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import DocumentNotice from '../documents/DocumentNotice.jsx';
+import DocumentsGate from '../documents/DocumentsGate.jsx';
+import TemplatesGate from '../templates/TemplatesGate.jsx';
+import { dataSourceMode } from '../../services/documentsService.js';
 
 export default function DocumentsLayout() {
+    const storageDescription =
+        dataSourceMode === 'api'
+            ? 'Дані синхронізуються із зовнішнім REST API через сервісний адаптер.'
+            : 'Дані зберігаються у localStorage браузера (версіоноване сховище) та переживають перезавантаження сторінки.';
+
     return (
         <>
             <nav aria-label="Навігація розділом документів" className="sub-nav">
@@ -29,11 +37,13 @@ export default function DocumentsLayout() {
                     </li>
                 </ul>
             </nav>
-            <p className="local-memory-note">
-                Локальні дані зберігаються в пам&apos;яті сеансу до перезавантаження сторінки.
-            </p>
+            <p className="local-memory-note">{storageDescription}</p>
             <DocumentNotice />
-            <Outlet />
+            <TemplatesGate>
+                <DocumentsGate>
+                    <Outlet />
+                </DocumentsGate>
+            </TemplatesGate>
         </>
     );
 }

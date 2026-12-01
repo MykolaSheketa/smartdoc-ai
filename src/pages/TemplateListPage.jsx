@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
 import PageHeading from '../components/ui/PageHeading.jsx';
 import Section from '../components/ui/Section.jsx';
+import AppButton from '../components/ui/AppButton.jsx';
 import TemplateCatalogSummary from '../components/templates/TemplateCatalogSummary.jsx';
 import TemplateFilters from '../components/templates/TemplateFilters.jsx';
 import TemplateList from '../components/templates/TemplateList.jsx';
 import useTemplateFilters from '../hooks/useTemplateFilters.js';
+import { failNextMockTemplateRequest } from '../services/templatesService.js';
 
-export default function TemplateListPage({ items, selectedId, onSelect }) {
+export default function TemplateListPage({ items, selectedId, onSelect, onReload }) {
     const {
         query,
         setQuery,
@@ -24,6 +26,22 @@ export default function TemplateListPage({ items, selectedId, onSelect }) {
         <>
             <PageHeading title="Каталог шаблонів" />
             <Section id="catalog" title="Пошук і вибір шаблону">
+                <div className="toolbar-actions">
+                    <AppButton variant="secondary" onClick={() => void onReload()}>
+                        Оновити каталог
+                    </AppButton>
+                    {import.meta.env.DEV && (
+                        <AppButton
+                            variant="secondary"
+                            onClick={() => {
+                                failNextMockTemplateRequest('getAll');
+                                void onReload();
+                            }}
+                        >
+                            Перевірити помилку каталогу (DEV)
+                        </AppButton>
+                    )}
+                </div>
                 <TemplateCatalogSummary total={items.length} />
                 <TemplateFilters
                     query={query}

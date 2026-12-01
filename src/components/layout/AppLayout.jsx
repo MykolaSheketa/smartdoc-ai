@@ -1,7 +1,9 @@
 import { Outlet } from 'react-router-dom';
 import SiteHeader from './SiteHeader.jsx';
+import TemplatesProvider from '../../providers/TemplatesProvider.jsx';
 import TemplateSelectionProvider from '../../providers/TemplateSelectionProvider.jsx';
 import DocumentsProvider from '../../providers/DocumentsProvider.jsx';
+import useTemplates from '../../hooks/useTemplates.js';
 
 const navigationLinks = [
     { to: '/', label: 'Головна', end: true },
@@ -9,7 +11,16 @@ const navigationLinks = [
     { to: '/drafts', label: 'Документи й чернетки' },
 ];
 
-export default function AppLayout({ items }) {
+function AppProviders({ children }) {
+    const { templates } = useTemplates();
+    return (
+        <TemplateSelectionProvider items={templates}>
+            <DocumentsProvider>{children}</DocumentsProvider>
+        </TemplateSelectionProvider>
+    );
+}
+
+export default function AppLayout() {
     return (
         <>
             <a className="skip-link" href="#main-content">
@@ -17,14 +28,14 @@ export default function AppLayout({ items }) {
             </a>
             <SiteHeader title="SmartDoc AI" links={navigationLinks} />
             <main id="main-content" tabIndex={-1}>
-                <TemplateSelectionProvider items={items}>
-                    <DocumentsProvider items={items}>
+                <TemplatesProvider>
+                    <AppProviders>
                         <Outlet />
-                    </DocumentsProvider>
-                </TemplateSelectionProvider>
+                    </AppProviders>
+                </TemplatesProvider>
             </main>
             <footer className="site-footer">
-                SmartDoc AI. Навчальний проєкт: каталог шаблонів і локальний документообіг.
+                SmartDoc AI. Навчальний проєкт: сервісний шар, localStorage та асинхронний документообіг.
             </footer>
         </>
     );

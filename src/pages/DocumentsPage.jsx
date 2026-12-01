@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PageHeading from '../components/ui/PageHeading.jsx';
 import Section from '../components/ui/Section.jsx';
@@ -7,19 +7,46 @@ import AppButton from '../components/ui/AppButton.jsx';
 import DocumentFilters from '../components/documents/DocumentFilters.jsx';
 import DocumentTable from '../components/documents/DocumentTable.jsx';
 import useDocuments from '../hooks/useDocuments.js';
+import useTemplates from '../hooks/useTemplates.js';
 import useDocumentFilters from '../hooks/useDocumentFilters.js';
 import useDeleteDocument from '../hooks/useDeleteDocument.js';
+import { dataSourceMode } from '../services/documentsService.js';
+import { failNextMockDocumentRequest } from '../services/mockDocumentService.js';
 
-export default function DocumentsPage({ items }) {
-    const { documents } = useDocuments();
-    const filters = useDocumentFilters(documents, items);
+export default function DocumentsPage() {
+    const { templates } = useTemplates();
+    const { documents, reload, resetDocuments, isMutating } = useDocuments();
+    const filters = useDocumentFilters(documents, templates);
     const deleteWithConfirmation = useDeleteDocument();
     const [error, setError] = useState('');
 
-    function handleDelete(doc) {
+    const pageAlive = useRef(false);
+    useEffect(() => {
+        pageAlive.current = true;
+        return () => {
+            pageAlive.current = false;
+        };
+    }, []);
+
+    async function handleDelete(doc) {
+        if (isMutating) return;
         setError('');
-        const result = deleteWithConfirmation(doc);
-        if (!result.ok && !result.cancelled) {
+        const result = await deleteWithConfirmation(doc);
+        if (pageAlive.current && !result.ok && !result.cancelled) {
+            setError(result.message);
+        }
+    }
+
+    async function handleResetDefaults() {
+        if (isMutating) return;
+        const confirmed = window.confirm(
+            'Скинути колекцію документів і незбережені чернетки до початкових даних?',
+        );
+        if (!confirmed) return;
+
+        setError('');
+        const result = await resetDocuments();
+        if (pageAlive.current && !result.ok) {
             setError(result.message);
         }
     }
@@ -27,10 +54,36 @@ export default function DocumentsPage({ items }) {
     return (
         <>
             <PageHeading title="Документи й чернетки" />
-            <Section id="documents-list" title="Локальна колекція документів">
-                <p>
+            <Section id="documents-list" title="Колекція документів">
+                <div className="toolbar-actions">
                     <Link to="/drafts/new">Створити новий документ</Link>
-                </p>
+                    <AppButton
+                        variant="secondary"
+                        disabled={isMutating}
+                        onClick={() => void reload()}
+                    >
+                        Оновити дані
+                    </AppButton>
+                    <AppButton
+                        variant="secondary"
+                        disabled={isMutating}
+                        onClick={() => void handleResetDefaults()}
+                    >
+                        Скинути до початкових даних
+                    </AppButton>
+                    {import.meta.env.DEV && dataSourceMode === 'mock' && (
+                        <AppButton
+                            variant="secondary"
+                            disabled={isMutating}
+                            onClick={() => {
+                                failNextMockDocumentRequest('getAll');
+                                void reload();
+                            }}
+                        >
+                            Перевірити відмову читання (DEV)
+                        </AppButton>
+                    )}
+                </div>
 
                 <DocumentFilters
                     query={filters.query}
@@ -44,6 +97,10 @@ export default function DocumentsPage({ items }) {
 
                 <p className="catalog-visible-count">
                     Показано: {filters.visibleDocuments.length} із {documents.length}
+                </p>
+
+                <p role="status" className="async-inline-status">
+                    {isMutating ? 'Опрацювання зміни…' : ''}
                 </p>
 
                 {error && (
@@ -68,8 +125,9 @@ export default function DocumentsPage({ items }) {
                 ) : (
                     <DocumentTable
                         documents={filters.visibleDocuments}
-                        templates={items}
-                        onDelete={handleDelete}
+                        templates={templates}
+                        onDelete={(doc) => void handleDelete(doc)}
+                        isMutating={isMutating}
                     />
                 )}
             </Section>

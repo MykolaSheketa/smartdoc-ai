@@ -11,7 +11,12 @@ function formatDate(isoString) {
     });
 }
 
-export default function DocumentTable({ documents, templates, onDelete }) {
+export default function DocumentTable({
+    documents,
+    templates,
+    onDelete,
+    isMutating = false,
+}) {
     return (
         <div className="table-scroll">
             <table className="documents-table">
@@ -54,6 +59,7 @@ export default function DocumentTable({ documents, templates, onDelete }) {
                                         <Link to={`${path}/edit`}>Редагувати</Link>
                                         <AppButton
                                             variant="secondary"
+                                            disabled={isMutating}
                                             onClick={() => onDelete(doc)}
                                         >
                                             Видалити
